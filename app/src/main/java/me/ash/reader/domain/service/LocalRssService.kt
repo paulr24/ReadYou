@@ -80,26 +80,31 @@ constructor(
                 .mapIndexed { _, currentFeed ->
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
-                            val archivedArticles =
-                                feedDao
-                                    .queryArchivedArticles(currentFeed.id)
-                                    .map { it.link }
-                                    .toSet()
-                            val fetchedFeed = syncFeed(currentFeed, preDate)
-                            val fetchedArticles =
-                                fetchedFeed.articles.filterNot {
-                                    archivedArticles.contains(it.link)
-                                }
+                            runCatching {
+                                val archivedArticles =
+                                    feedDao
+                                        .queryArchivedArticles(currentFeed.id)
+                                        .map { it.link }
+                                        .toSet()
+                                val fetchedFeed = syncFeed(currentFeed, preDate)
+                                val fetchedArticles =
+                                    fetchedFeed.articles.filterNot {
+                                        archivedArticles.contains(it.link)
+                                    }
 
-                            val newArticles =
-                                articleDao.insertListIfNotExist(
-                                    articles = fetchedArticles,
-                                    feed = currentFeed,
-                                )
-                            if (currentFeed.isNotification && newArticles.isNotEmpty()) {
-                                notificationHelper.notify(
-                                    fetchedFeed.copy(articles = newArticles, feed = currentFeed)
-                                )
+                                val newArticles =
+                                    articleDao.insertListIfNotExist(
+                                        articles = fetchedArticles,
+                                        feed = currentFeed,
+                                    )
+                                if (currentFeed.isNotification && newArticles.isNotEmpty()) {
+                                    notificationHelper.notify(
+                                        fetchedFeed.copy(articles = newArticles, feed = currentFeed)
+                                    )
+                                }
+                            }.onFailure { e ->
+                                Timber.tag(TAG).e(e, "Failed to sync feed: ${currentFeed.name}")
+                                syncLogger.log(e)
                             }
                         }
                     }

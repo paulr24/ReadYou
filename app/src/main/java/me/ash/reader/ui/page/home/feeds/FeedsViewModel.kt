@@ -71,6 +71,7 @@ class FeedsViewModel @Inject constructor(
     var currentJob: Job? = null
 
     fun sync() {
+        diffMapHolder.commitDiffsToDb()
         applicationScope.launch(ioDispatcher) {
             rssService.get().doSyncOneTime()
         }

@@ -565,15 +565,39 @@ fun FlowPage(
 
                     val listState = remember(pager) { listState }
 
-                    val isSyncing by rememberUpdatedState(isSyncing)
+                    val currentIsSyncing by rememberUpdatedState(isSyncing)
+                    var pendingScrollToTopAfterSync by remember(pager) { mutableStateOf(false) }
+
+                    LaunchedEffect(isSyncing, pagingItems) {
+                        if (isSyncing) {
+                            if (listState.firstVisibleItemIndex <= 2) {
+                                pendingScrollToTopAfterSync = true
+                            }
+                        } else if (pendingScrollToTopAfterSync) {
+                            pagingItems.refresh()
+                        }
+                    }
 
                     LaunchedEffect(pagingItems) {
-                        snapshotFlow { pagingItems.loadState.isIdle }
-                            .collect {
-                                if (isSyncing) {
+                        snapshotFlow {
+                            val count = pagingItems.itemCount
+                            Triple(
+                                pagingItems.loadState.isIdle,
+                                count,
+                                if (count > 0) pagingItems.peek(0) else null,
+                            )
+                        }.collect { (isIdle, itemCount, _) ->
+                            if (isIdle) {
+                                if (currentIsSyncing && itemCount > 0 && listState.firstVisibleItemIndex <= 2) {
                                     listState.scrollToItem(0)
+                                } else if (pendingScrollToTopAfterSync && !currentIsSyncing) {
+                                    if (itemCount > 0) {
+                                        listState.scrollToItem(0)
+                                    }
+                                    pendingScrollToTopAfterSync = false
                                 }
                             }
+                        }
                     }
 
                     val loadAction =

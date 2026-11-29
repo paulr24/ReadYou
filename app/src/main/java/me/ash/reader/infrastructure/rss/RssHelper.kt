@@ -16,6 +16,7 @@ import java.nio.charset.Charset
 import java.util.*
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import me.ash.reader.domain.model.article.Article
 import me.ash.reader.domain.model.feed.Feed
@@ -27,6 +28,7 @@ import me.ash.reader.ui.ext.decodeHTML
 import me.ash.reader.ui.ext.extractDomain
 import me.ash.reader.ui.ext.isFuture
 import me.ash.reader.ui.ext.spacerDollar
+import okhttp3.CacheControl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.executeAsync
@@ -167,33 +169,47 @@ constructor(
         feed: Feed,
         latestLink: String?,
         preDate: Date = Date(),
-    ): List<Article> =
-        try {
-            val accountId = context.currentAccountId
-            val response = response(okHttpClient, feed.url)
-            val contentType = response.header("Content-Type")
+    ): List<Article> {
+        val accountId = context.currentAccountId
+        val maxAttempts = 3
+        var lastException: Exception? = null
 
-            val httpContentType =
-                contentType?.let {
-                    if (it.contains("charset=", ignoreCase = true)) it
-                    else "$it; charset=UTF-8"
-                } ?: "text/xml; charset=UTF-8"
+        for (attempt in 1..maxAttempts) {
+            try {
+                return response(okHttpClient, feed.url, forceNetwork = true).use { response ->
+                    if (!response.commonIsSuccessful) {
+                        throw IOException("HTTP ${response.code}: ${response.message}")
+                    }
+                    val contentType = response.header("Content-Type")
+                    val httpContentType =
+                        contentType?.let {
+                            if (it.contains("charset=", ignoreCase = true)) it
+                            else "$it; charset=UTF-8"
+                        } ?: "text/xml; charset=UTF-8"
 
-            response.body.byteStream().use { inputStream ->
-                SyndFeedInput()
-                    .apply { isPreserveWireFeed = true }
-                    .build(XmlReader(inputStream, httpContentType))
-                    .entries
-                    .asSequence()
-                    .takeWhile { latestLink == null || latestLink != it.link }
-                    .map { buildArticleFromSyndEntry(feed, accountId, it, preDate) }
-                    .toList()
+                    response.body.byteStream().use { inputStream ->
+                        SyndFeedInput()
+                            .apply { isPreserveWireFeed = true }
+                            .build(XmlReader(inputStream, httpContentType))
+                            .entries
+                            .asSequence()
+                            .takeWhile { latestLink == null || latestLink != it.link }
+                            .map { buildArticleFromSyndEntry(feed, accountId, it, preDate) }
+                            .toList()
+                    }
+                }
+            } catch (e: Exception) {
+                lastException = e
+                if (attempt < maxAttempts) {
+                    delay(500L * attempt)
+                }
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            Log.e("RLog", "queryRssXml[${feed.name}]: ${e.message}")
-            listOf()
         }
+
+        lastException?.printStackTrace()
+        Log.e("RLog", "queryRssXml[${feed.name}]: ${lastException?.message}")
+        return listOf()
+    }
 
     fun buildArticleFromSyndEntry(
         feed: Feed,
@@ -295,6 +311,15 @@ constructor(
         feedDao.update(feed.copy(icon = iconLink))
     }
 
-    private suspend fun response(client: OkHttpClient, url: String): okhttp3.Response =
-        client.newCall(Request.Builder().url(url).build()).executeAsync()
+    private suspend fun response(
+        client: OkHttpClient,
+        url: String,
+        forceNetwork: Boolean = false,
+    ): okhttp3.Response {
+        val requestBuilder = Request.Builder().url(url)
+        if (forceNetwork) {
+            requestBuilder.cacheControl(CacheControl.FORCE_NETWORK)
+        }
+        return client.newCall(requestBuilder.build()).executeAsync()
+    }
 }

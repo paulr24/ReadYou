@@ -13,6 +13,7 @@ import kotlin.collections.any
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -132,15 +133,30 @@ constructor(
     private val syncWorkerStatusFlow =
         workManager
             .getWorkInfosByTagFlow(SyncWorker.SYNC_TAG)
-            .map { it.any { workInfo -> workInfo.state == WorkInfo.State.RUNNING } }
+            .map { workInfos ->
+                workInfos.any { workInfo ->
+                    workInfo.state == WorkInfo.State.RUNNING ||
+                        (workInfo.tags.contains(SyncWorker.ONETIME_WORK_TAG) &&
+                            workInfo.state == WorkInfo.State.ENQUEUED)
+                }
+            }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _isSyncingFlow = MutableStateFlow(false)
     val isSyncingFlow = _isSyncingFlow.asStateFlow()
 
+    private var syncFallbackJob: Job? = null
+
     init {
         viewModelScope.launch {
-            syncWorkerStatusFlow.debounce(500L).collect { _isSyncingFlow.value = it }
+            syncWorkerStatusFlow.collect { isWorkerActive ->
+                if (isWorkerActive) {
+                    syncFallbackJob?.cancel()
+                    _isSyncingFlow.value = true
+                } else if (syncFallbackJob?.isActive != true) {
+                    _isSyncingFlow.value = false
+                }
+            }
         }
     }
 
@@ -216,16 +232,17 @@ constructor(
 
     fun sync() {
         diffMapHolder.commitDiffsToDb()
-        viewModelScope.launch {
-            _isSyncingFlow.value = true
-            val isSyncing = syncWorkerStatusFlow.value
-            if (!isSyncing) {
-                delay(1000L)
-                if (syncWorkerStatusFlow.value == false) {
-                    _isSyncingFlow.value = false
+        syncFallbackJob?.cancel()
+        syncFallbackJob =
+            viewModelScope.launch {
+                _isSyncingFlow.value = true
+                if (!syncWorkerStatusFlow.value) {
+                    delay(4000L)
+                    if (!syncWorkerStatusFlow.value) {
+                        _isSyncingFlow.value = false
+                    }
                 }
             }
-        }
         applicationScope.launch(ioDispatcher) {
             val filterState = filterStateUseCase.filterStateFlow.value
             val service = rssService.get()

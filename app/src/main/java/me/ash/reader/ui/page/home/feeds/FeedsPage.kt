@@ -58,6 +58,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.eventFlow
 import androidx.work.WorkInfo
+import me.ash.reader.domain.service.SyncWorker
 import kotlin.collections.set
 import kotlinx.coroutines.launch
 import me.ash.reader.R
@@ -158,7 +159,11 @@ fun FeedsPage(
         }
         feedsViewModel.syncWorkLiveData.observe(owner) { workInfoList ->
             workInfoList.let {
-                isSyncing = it.any { workInfo -> workInfo.state == WorkInfo.State.RUNNING }
+                isSyncing = it.any { workInfo ->
+                    workInfo.state == WorkInfo.State.RUNNING ||
+                        (workInfo.tags.contains(SyncWorker.ONETIME_WORK_TAG) &&
+                            workInfo.state == WorkInfo.State.ENQUEUED)
+                }
             }
         }
         onDispose { feedsViewModel.syncWorkLiveData.removeObservers(owner) }
