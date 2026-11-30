@@ -169,35 +169,43 @@ constructor(
         feed: Feed,
         latestLink: String?,
         preDate: Date = Date(),
-    ): List<Article> {
-        val accountId = context.currentAccountId
+    ): List<Article> = queryRssXmlResult(feed, latestLink, preDate).getOrDefault(emptyList())
+
+    suspend fun queryRssXmlResult(
+        feed: Feed,
+        latestLink: String?,
+        preDate: Date = Date(),
+    ): Result<List<Article>> {
+        val accountId = feed.accountId
         val maxAttempts = 3
         var lastException: Exception? = null
 
         for (attempt in 1..maxAttempts) {
             try {
-                return response(okHttpClient, feed.url, forceNetwork = true).use { response ->
-                    if (!response.commonIsSuccessful) {
-                        throw IOException("HTTP ${response.code}: ${response.message}")
-                    }
-                    val contentType = response.header("Content-Type")
-                    val httpContentType =
-                        contentType?.let {
-                            if (it.contains("charset=", ignoreCase = true)) it
-                            else "$it; charset=UTF-8"
-                        } ?: "text/xml; charset=UTF-8"
+                val articles =
+                    response(okHttpClient, feed.url, forceNetwork = true).use { response ->
+                        if (!response.commonIsSuccessful) {
+                            throw IOException("HTTP ${response.code}: ${response.message}")
+                        }
+                        val contentType = response.header("Content-Type")
+                        val httpContentType =
+                            contentType?.let {
+                                if (it.contains("charset=", ignoreCase = true)) it
+                                else "$it; charset=UTF-8"
+                            } ?: "text/xml; charset=UTF-8"
 
-                    response.body.byteStream().use { inputStream ->
-                        SyndFeedInput()
-                            .apply { isPreserveWireFeed = true }
-                            .build(XmlReader(inputStream, httpContentType))
-                            .entries
-                            .asSequence()
-                            .takeWhile { latestLink == null || latestLink != it.link }
-                            .map { buildArticleFromSyndEntry(feed, accountId, it, preDate) }
-                            .toList()
+                        response.body.byteStream().use { inputStream ->
+                            SyndFeedInput()
+                                .apply { isPreserveWireFeed = true }
+                                .build(XmlReader(inputStream, httpContentType))
+                                .entries
+                                .asSequence()
+                                .takeWhile { latestLink == null || latestLink != it.link }
+                                .map { buildArticleFromSyndEntry(feed, accountId, it, preDate) }
+                                .toList()
+                        }
                     }
-                }
+                return Result.success(articles)
             } catch (e: Exception) {
                 lastException = e
                 if (attempt < maxAttempts) {
@@ -208,7 +216,7 @@ constructor(
 
         lastException?.printStackTrace()
         Log.e("RLog", "queryRssXml[${feed.name}]: ${lastException?.message}")
-        return listOf()
+        return Result.failure(lastException ?: IOException("Failed to fetch ${feed.url}"))
     }
 
     fun buildArticleFromSyndEntry(

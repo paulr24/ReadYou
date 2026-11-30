@@ -5,6 +5,7 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Date
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,7 @@ constructor(
     private val workManager: WorkManager,
     private val accountService: AccountService,
     private val syncLogger: SyncLogger,
+    private val syncProgressHolder: SyncProgressHolder,
 ) :
     AbstractRssRepository(
         articleDao,
@@ -76,11 +78,20 @@ constructor(
                     else -> feedDao.queryAll(accountId)
                 }
 
+            val totalFeeds = feedsToSync.size
+            val completedCount = AtomicInteger(0)
+            val newArticlesCount = AtomicInteger(0)
+            val failedFeedsCount = AtomicInteger(0)
+            syncProgressHolder.startSync(
+                total = totalFeeds,
+                feedName = feedsToSync.singleOrNull()?.name,
+            )
+
             feedsToSync
                 .mapIndexed { _, currentFeed ->
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
-                            runCatching {
+                            try {
                                 val archivedArticles =
                                     feedDao
                                         .queryArchivedArticles(currentFeed.id)
@@ -97,14 +108,27 @@ constructor(
                                         articles = fetchedArticles,
                                         feed = currentFeed,
                                     )
+                                if (newArticles.isNotEmpty()) {
+                                    newArticlesCount.addAndGet(newArticles.size)
+                                }
                                 if (currentFeed.isNotification && newArticles.isNotEmpty()) {
                                     notificationHelper.notify(
                                         fetchedFeed.copy(articles = newArticles, feed = currentFeed)
                                     )
                                 }
-                            }.onFailure { e ->
+                            } catch (e: Exception) {
+                                failedFeedsCount.incrementAndGet()
                                 Timber.tag(TAG).e(e, "Failed to sync feed: ${currentFeed.name}")
                                 syncLogger.log(e)
+                            } finally {
+                                val done = completedCount.incrementAndGet()
+                                syncProgressHolder.updateProgress(
+                                    completed = done,
+                                    total = totalFeeds,
+                                    newArticles = newArticlesCount.get(),
+                                    failedFeeds = failedFeedsCount.get(),
+                                    currentFeedName = currentFeed.name,
+                                )
                             }
                         }
                     }
@@ -120,7 +144,7 @@ constructor(
     }
 
     private suspend fun syncFeed(feed: Feed, preDate: Date = Date()): FeedWithArticle {
-        val articles = rssHelper.queryRssXml(feed, "", preDate)
+        val articles = rssHelper.queryRssXmlResult(feed, "", preDate).getOrThrow()
         if (feed.icon == null) {
             val iconLink = rssHelper.queryRssIconLink(feed.url)
             if (iconLink != null) {

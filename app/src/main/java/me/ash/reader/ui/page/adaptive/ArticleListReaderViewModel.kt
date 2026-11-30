@@ -36,9 +36,12 @@ import me.ash.reader.domain.model.article.ArticleFlowItem
 import me.ash.reader.domain.model.article.ArticleWithFeed
 import me.ash.reader.domain.model.feed.Feed
 import me.ash.reader.domain.model.general.MarkAsReadConditions
+import me.ash.reader.domain.service.AccountService
 import me.ash.reader.domain.service.GoogleReaderRssService
 import me.ash.reader.domain.service.LocalRssService
 import me.ash.reader.domain.service.RssService
+import me.ash.reader.domain.service.SyncProgressHolder
+import me.ash.reader.domain.service.SyncState
 import me.ash.reader.domain.service.SyncWorker
 import me.ash.reader.infrastructure.ai.GeminiSummaryService
 import me.ash.reader.infrastructure.android.AndroidImageDownloader
@@ -71,7 +74,9 @@ constructor(
     private val imageDownloader: AndroidImageDownloader,
     private val articleListUseCase: ArticlePagingListUseCase,
     private val geminiSummaryService: GeminiSummaryService,
-    workManager: WorkManager,
+    private val accountService: AccountService,
+    private val syncProgressHolder: SyncProgressHolder,
+    private val workManager: WorkManager,
 ) : ViewModel() {
 
     val flowUiState: StateFlow<FlowUiState?> =
@@ -130,35 +135,12 @@ constructor(
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val syncWorkerStatusFlow =
-        workManager
-            .getWorkInfosByTagFlow(SyncWorker.SYNC_TAG)
-            .map { workInfos ->
-                workInfos.any { workInfo ->
-                    workInfo.state == WorkInfo.State.RUNNING ||
-                        (workInfo.tags.contains(SyncWorker.ONETIME_WORK_TAG) &&
-                            workInfo.state == WorkInfo.State.ENQUEUED)
-                }
-            }
+    val syncStateFlow: StateFlow<SyncState> = syncProgressHolder.syncState
+
+    val isSyncingFlow: StateFlow<Boolean> =
+        syncProgressHolder.syncState
+            .map { it is SyncState.Syncing }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
-    private val _isSyncingFlow = MutableStateFlow(false)
-    val isSyncingFlow = _isSyncingFlow.asStateFlow()
-
-    private var syncFallbackJob: Job? = null
-
-    init {
-        viewModelScope.launch {
-            syncWorkerStatusFlow.collect { isWorkerActive ->
-                if (isWorkerActive) {
-                    syncFallbackJob?.cancel()
-                    _isSyncingFlow.value = true
-                } else if (syncFallbackJob?.isActive != true) {
-                    _isSyncingFlow.value = false
-                }
-            }
-        }
-    }
 
     fun updateReadStatus(
         groupId: String?,
@@ -232,36 +214,28 @@ constructor(
 
     fun sync() {
         diffMapHolder.commitDiffsToDb()
-        syncFallbackJob?.cancel()
-        syncFallbackJob =
-            viewModelScope.launch {
-                _isSyncingFlow.value = true
-                if (!syncWorkerStatusFlow.value) {
-                    delay(4000L)
-                    if (!syncWorkerStatusFlow.value) {
-                        _isSyncingFlow.value = false
-                    }
-                }
-            }
-        applicationScope.launch(ioDispatcher) {
-            val filterState = filterStateUseCase.filterStateFlow.value
-            val service = rssService.get()
+        val filterState = filterStateUseCase.filterStateFlow.value
+        val service = rssService.get()
+        val feedId =
             when (service) {
-                is LocalRssService ->
-                    service.doSyncOneTime(
-                        feedId = filterState.feed?.id,
-                        groupId = filterState.group?.id,
-                    )
-
-                is GoogleReaderRssService ->
-                    service.doSyncOneTime(
-                        feedId = filterState.feed?.id,
-                        groupId = filterState.group?.id,
-                    )
-
-                else -> service.doSyncOneTime()
+                is LocalRssService,
+                is GoogleReaderRssService -> filterState.feed?.id
+                else -> null
             }
-        }
+        val groupId =
+            when (service) {
+                is LocalRssService,
+                is GoogleReaderRssService -> filterState.group?.id
+                else -> null
+            }
+        syncProgressHolder.launchForegroundSync(
+            rssService = rssService,
+            accountService = accountService,
+            readerCacheHelper = readerCacheHelper,
+            workManager = workManager,
+            feedId = feedId,
+            groupId = groupId,
+        )
     }
 
     fun resetFilter() =

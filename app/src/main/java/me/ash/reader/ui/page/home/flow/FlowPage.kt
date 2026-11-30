@@ -304,6 +304,7 @@ fun FlowPage(
         }
     }
 
+    val syncState = viewModel.syncStateFlow.collectAsStateValue()
     val isSyncing = viewModel.isSyncingFlow.collectAsStateValue()
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -491,6 +492,7 @@ fun FlowPage(
                         )
                     }
                 }
+                SyncProgressBanner(syncState = syncState)
                 val contentTransitionVertical =
                     sharedYAxisTransitionExpressive(direction = Direction.Forward)
                 val contentTransitionBackward =
@@ -759,7 +761,7 @@ fun FlowPage(
             },
         )
         currentPullToLoadState?.let {
-            PullToSyncIndicator(pullToLoadState = it, isSyncing = isSyncing)
+            PullToSyncIndicator(pullToLoadState = it, isSyncing = false)
             PullToLoadIndicator(
                 state = it,
                 loadAction = currentLoadAction,

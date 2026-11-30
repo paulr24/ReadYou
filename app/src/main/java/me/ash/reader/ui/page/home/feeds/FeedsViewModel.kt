@@ -31,7 +31,10 @@ import me.ash.reader.domain.data.DiffMapHolder
 import me.ash.reader.domain.data.FilterState
 import me.ash.reader.domain.data.FilterStateUseCase
 import me.ash.reader.domain.data.GroupWithFeedsListUseCase
+import me.ash.reader.domain.service.SyncProgressHolder
+import me.ash.reader.domain.service.SyncState
 import me.ash.reader.domain.service.SyncWorker
+import me.ash.reader.infrastructure.rss.ReaderCacheHelper
 import me.ash.reader.infrastructure.di.ApplicationScope
 import me.ash.reader.infrastructure.di.DefaultDispatcher
 import me.ash.reader.infrastructure.di.IODispatcher
@@ -57,12 +60,15 @@ class FeedsViewModel @Inject constructor(
     private val diffMapHolder: DiffMapHolder,
     private val filterStateUseCase: FilterStateUseCase,
     private val groupWithFeedsListUseCase: GroupWithFeedsListUseCase,
+    private val readerCacheHelper: ReaderCacheHelper,
+    private val syncProgressHolder: SyncProgressHolder,
 ) : ViewModel() {
 
     private val _feedsUiState =
         MutableStateFlow(FeedsUiState())
     val feedsUiState: StateFlow<FeedsUiState> = _feedsUiState.asStateFlow()
 
+    val syncStateFlow: StateFlow<SyncState> = syncProgressHolder.syncState
     val syncWorkLiveData = workManager.getWorkInfosByTagLiveData(SyncWorker.SYNC_TAG)
 
     val filterStateFlow = filterStateUseCase.filterStateFlow
@@ -72,9 +78,12 @@ class FeedsViewModel @Inject constructor(
 
     fun sync() {
         diffMapHolder.commitDiffsToDb()
-        applicationScope.launch(ioDispatcher) {
-            rssService.get().doSyncOneTime()
-        }
+        syncProgressHolder.launchForegroundSync(
+            rssService = rssService,
+            accountService = accountService,
+            readerCacheHelper = readerCacheHelper,
+            workManager = workManager,
+        )
     }
 
     fun commitDiffs() = diffMapHolder.commitDiffsToDb()

@@ -58,7 +58,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.eventFlow
 import androidx.work.WorkInfo
+import me.ash.reader.domain.service.SyncState
 import me.ash.reader.domain.service.SyncWorker
+import me.ash.reader.ui.page.home.flow.SyncProgressBanner
 import kotlin.collections.set
 import kotlinx.coroutines.launch
 import me.ash.reader.R
@@ -134,12 +136,11 @@ fun FeedsPage(
 
     val owner = LocalLifecycleOwner.current
 
-    var isSyncing by remember { mutableStateOf(false) }
+    val syncState = feedsViewModel.syncStateFlow.collectAsStateValue()
+    val isSyncing = syncState is SyncState.Syncing
     val syncingState = rememberPullToRefreshState()
-    val syncingScope = rememberCoroutineScope()
     val doSync: () -> Unit = {
-        isSyncing = true
-        syncingScope.launch { feedsViewModel.sync() }
+        feedsViewModel.sync()
     }
 
     DisposableEffect(owner) {
@@ -157,16 +158,7 @@ fun FeedsPage(
                 }
             }
         }
-        feedsViewModel.syncWorkLiveData.observe(owner) { workInfoList ->
-            workInfoList.let {
-                isSyncing = it.any { workInfo ->
-                    workInfo.state == WorkInfo.State.RUNNING ||
-                        (workInfo.tags.contains(SyncWorker.ONETIME_WORK_TAG) &&
-                            workInfo.state == WorkInfo.State.ENQUEUED)
-                }
-            }
-        }
-        onDispose { feedsViewModel.syncWorkLiveData.removeObservers(owner) }
+        onDispose {}
     }
 
     fun expandAllGroups() {
@@ -233,6 +225,7 @@ fun FeedsPage(
             )
         },
         content = {
+            SyncProgressBanner(syncState = syncState)
             PullToRefreshBox(state = syncingState, isRefreshing = isSyncing, onRefresh = doSync) {
                 LazyColumn(modifier = Modifier.fillMaxSize().drawVerticalScrollIndicator(listState), state = listState) {
                     item {
