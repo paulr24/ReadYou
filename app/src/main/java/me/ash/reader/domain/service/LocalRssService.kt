@@ -14,6 +14,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import me.ash.reader.domain.data.SyncLogger
 import me.ash.reader.domain.model.account.AccountType
 import me.ash.reader.domain.model.feed.Feed
@@ -92,29 +94,39 @@ constructor(
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
                             try {
-                                val archivedArticles =
-                                    feedDao
-                                        .queryArchivedArticles(currentFeed.id)
-                                        .map { it.link }
-                                        .toSet()
-                                val fetchedFeed = syncFeed(currentFeed, preDate)
-                                val fetchedArticles =
-                                    fetchedFeed.articles.filterNot {
-                                        archivedArticles.contains(it.link)
-                                    }
+                                withTimeout(15_000L) {
+                                    val archivedArticles =
+                                        feedDao
+                                            .queryArchivedArticles(currentFeed.id)
+                                            .map { it.link }
+                                            .toSet()
+                                    val fetchedFeed = syncFeed(currentFeed, preDate)
+                                    val fetchedArticles =
+                                        fetchedFeed.articles.filterNot {
+                                            archivedArticles.contains(it.link)
+                                        }
 
-                                val newArticles =
-                                    articleDao.insertListIfNotExist(
-                                        articles = fetchedArticles,
-                                        feed = currentFeed,
-                                    )
-                                if (newArticles.isNotEmpty()) {
-                                    newArticlesCount.addAndGet(newArticles.size)
+                                    val newArticles =
+                                        articleDao.insertListIfNotExist(
+                                            articles = fetchedArticles,
+                                            feed = currentFeed,
+                                        )
+                                    if (newArticles.isNotEmpty()) {
+                                        newArticlesCount.addAndGet(newArticles.size)
+                                    }
+                                    if (currentFeed.isNotification && newArticles.isNotEmpty()) {
+                                        notificationHelper.notify(
+                                            fetchedFeed.copy(articles = newArticles, feed = currentFeed)
+                                        )
+                                    }
                                 }
-                                if (currentFeed.isNotification && newArticles.isNotEmpty()) {
-                                    notificationHelper.notify(
-                                        fetchedFeed.copy(articles = newArticles, feed = currentFeed)
-                                    )
+                                if (currentFeed.icon == null) {
+                                    withTimeoutOrNull(4_000L) {
+                                        val iconLink = rssHelper.queryRssIconLink(currentFeed.url)
+                                        if (iconLink != null) {
+                                            rssHelper.saveRssIcon(feedDao, currentFeed, iconLink)
+                                        }
+                                    }
                                 }
                             } catch (e: Exception) {
                                 failedFeedsCount.incrementAndGet()
@@ -145,12 +157,6 @@ constructor(
 
     private suspend fun syncFeed(feed: Feed, preDate: Date = Date()): FeedWithArticle {
         val articles = rssHelper.queryRssXmlResult(feed, "", preDate).getOrThrow()
-        if (feed.icon == null) {
-            val iconLink = rssHelper.queryRssIconLink(feed.url)
-            if (iconLink != null) {
-                rssHelper.saveRssIcon(feedDao, feed, iconLink)
-            }
-        }
         return FeedWithArticle(
             feed = feed.copy(isNotification = feed.isNotification && articles.isNotEmpty()),
             articles = articles,

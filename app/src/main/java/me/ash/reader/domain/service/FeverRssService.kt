@@ -13,6 +13,7 @@ import javax.inject.Inject
 import kotlin.collections.set
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import me.ash.reader.R
 import me.ash.reader.domain.model.account.Account
 import me.ash.reader.domain.model.account.AccountType
@@ -206,14 +207,6 @@ constructor(
                 } ?: emptyList()
             )
 
-            // Handle empty icon for feeds
-            val noIconFeeds = feedDao.queryNoIcon(accountId)
-            feedDao.update(
-                *noIconFeeds
-                    .map { it.copy(icon = rssHelper.queryRssIconLink(it.url)) }
-                    .toTypedArray()
-            )
-
             // 3. Fetch the Fever articles (up to unlimited counts)
             val allArticles = mutableListOf<Article>()
 
@@ -302,6 +295,18 @@ constructor(
             feedDao.queryAll(accountId).forEach {
                 if (!feedsGroupsMap.contains(it.id.dollarLast())) {
                     super.deleteFeed(it, true)
+                }
+            }
+
+            // Handle empty icon for feeds (bounded timeout after articles are saved)
+            runCatching {
+                withTimeoutOrNull(8_000L) {
+                    val noIconFeeds = feedDao.queryNoIcon(accountId)
+                    feedDao.update(
+                        *noIconFeeds
+                            .map { it.copy(icon = rssHelper.queryRssIconLink(it.url)) }
+                            .toTypedArray()
+                    )
                 }
             }
 

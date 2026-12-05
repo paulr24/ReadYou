@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import me.ash.reader.infrastructure.di.ApplicationScope
 import me.ash.reader.infrastructure.di.IODispatcher
 import me.ash.reader.infrastructure.rss.ReaderCacheHelper
@@ -85,19 +86,7 @@ constructor(
 
     fun finishSync(newArticles: Int, failedFeeds: Int = 0, errorMessage: String? = null) {
         dismissJob?.cancel()
-        _syncState.value =
-            SyncState.Completed(
-                newArticles = newArticles,
-                failedFeeds = failedFeeds,
-                errorMessage = errorMessage,
-            )
-        dismissJob =
-            applicationScope.launch {
-                delay(2400L)
-                if (_syncState.value is SyncState.Completed) {
-                    _syncState.value = SyncState.Idle
-                }
-            }
+        _syncState.value = SyncState.Idle
     }
 
     fun launchForegroundSync(
@@ -134,12 +123,16 @@ constructor(
         groupId: String? = null,
     ): ListenableWorker.Result =
         syncMutex.withLock {
+            val startTime = System.currentTimeMillis()
             if (_syncState.value !is SyncState.Syncing) {
                 startSync()
             }
             try {
                 val service = rssService.get()
-                val result = service.sync(accountId = accountId, feedId = feedId, groupId = groupId)
+                val result =
+                    withTimeout(60_000L) {
+                        service.sync(accountId = accountId, feedId = feedId, groupId = groupId)
+                    }
 
                 runCatching {
                     service.clearKeepArchivedArticles().forEach {
@@ -163,23 +156,19 @@ constructor(
                         .enqueue()
                 }.onFailure { Timber.e(it, "Post-sync cleanup failed") }
 
-                val current = _syncState.value
-                if (current is SyncState.Syncing) {
-                    val isFailure = result !is ListenableWorker.Result.Success
-                    finishSync(
-                        newArticles = current.newArticles,
-                        failedFeeds = current.failedFeeds,
-                        errorMessage = if (isFailure) "Sync failed" else null,
-                    )
+                val elapsed = System.currentTimeMillis() - startTime
+                if (elapsed < 450L) {
+                    delay(450L - elapsed)
                 }
+                finishSync(newArticles = 0)
                 result
             } catch (e: Exception) {
                 Timber.e(e, "Sync execution failed")
-                finishSync(
-                    newArticles = (_syncState.value as? SyncState.Syncing)?.newArticles ?: 0,
-                    failedFeeds = (_syncState.value as? SyncState.Syncing)?.failedFeeds ?: 0,
-                    errorMessage = e.message ?: "Sync failed",
-                )
+                val elapsed = System.currentTimeMillis() - startTime
+                if (elapsed < 450L) {
+                    delay(450L - elapsed)
+                }
+                finishSync(newArticles = 0, errorMessage = e.message ?: "Sync failed")
                 ListenableWorker.Result.retry()
             }
         }

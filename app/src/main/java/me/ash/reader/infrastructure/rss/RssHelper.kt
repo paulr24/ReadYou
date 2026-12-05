@@ -18,6 +18,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import me.ash.reader.domain.model.article.Article
 import me.ash.reader.domain.model.feed.Feed
 import me.ash.reader.domain.repository.FeedDao
@@ -177,13 +178,14 @@ constructor(
         preDate: Date = Date(),
     ): Result<List<Article>> {
         val accountId = feed.accountId
-        val maxAttempts = 3
+        val maxAttempts = 2
         var lastException: Exception? = null
 
         for (attempt in 1..maxAttempts) {
             try {
                 val articles =
-                    response(okHttpClient, feed.url, forceNetwork = true).use { response ->
+                    withTimeout(12_000L) {
+                        response(okHttpClient, feed.url, forceNetwork = true).use { response ->
                         if (!response.commonIsSuccessful) {
                             throw IOException("HTTP ${response.code}: ${response.message}")
                         }
@@ -205,11 +207,12 @@ constructor(
                                 .toList()
                         }
                     }
+                    }
                 return Result.success(articles)
             } catch (e: Exception) {
                 lastException = e
                 if (attempt < maxAttempts) {
-                    delay(500L * attempt)
+                    delay(300L)
                 }
             }
         }

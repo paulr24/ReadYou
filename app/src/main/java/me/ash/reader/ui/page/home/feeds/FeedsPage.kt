@@ -60,7 +60,6 @@ import androidx.lifecycle.eventFlow
 import androidx.work.WorkInfo
 import me.ash.reader.domain.service.SyncState
 import me.ash.reader.domain.service.SyncWorker
-import me.ash.reader.ui.page.home.flow.SyncProgressBanner
 import kotlin.collections.set
 import kotlinx.coroutines.launch
 import me.ash.reader.R
@@ -225,7 +224,6 @@ fun FeedsPage(
             )
         },
         content = {
-            SyncProgressBanner(syncState = syncState)
             PullToRefreshBox(state = syncingState, isRefreshing = isSyncing, onRefresh = doSync) {
                 LazyColumn(modifier = Modifier.fillMaxSize().drawVerticalScrollIndicator(listState), state = listState) {
                     item {

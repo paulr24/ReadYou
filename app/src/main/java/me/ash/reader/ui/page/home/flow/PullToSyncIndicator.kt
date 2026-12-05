@@ -58,7 +58,6 @@ fun BoxScope.PullToSyncIndicator(
     var showIndeterminateIndicator by remember { mutableStateOf(isSyncing) }
 
     val latestIsSyncing by rememberUpdatedState(isSyncing)
-    val isSyncingFlow = remember { snapshotFlow { latestIsSyncing } }
 
     val offsetSpec = remember {
         spring<Float>(
@@ -81,26 +80,22 @@ fun BoxScope.PullToSyncIndicator(
         )
     }
 
-    LaunchedEffect(isSyncingFlow) {
-        isSyncingFlow.collect { isSyncing ->
-            if (isSyncing) {
-                showIndeterminateIndicator = true
-                animateAlpha.snapTo(1f)
-                animateScale.snapTo(1f)
-                launch {
-                    animateOffsetFraction.animateTo(0f, offsetSpec)
-                }
-            } else {
-                animateAlpha.animateTo(0f, alphaSpec)
-                animateScale.snapTo(0f)
-                showIndeterminateIndicator = false
-            }
+    LaunchedEffect(isSyncing) {
+        if (isSyncing) {
+            showIndeterminateIndicator = true
+            animateAlpha.snapTo(1f)
+            animateScale.snapTo(1f)
+            animateOffsetFraction.animateTo(0f, offsetSpec)
+        } else {
+            animateAlpha.animateTo(0f, alphaSpec)
+            animateScale.snapTo(0f)
+            showIndeterminateIndicator = false
         }
     }
 
     LaunchedEffect(progressFlow) {
         progressFlow.collect { progress ->
-            if (!showIndeterminateIndicator) {
+            if (!latestIsSyncing && !showIndeterminateIndicator) {
                 animateScale.snapTo(progress.fastCoerceAtMost(1f))
                 animateAlpha.snapTo(progress.fastCoerceAtMost(1f))
             }
@@ -109,7 +104,7 @@ fun BoxScope.PullToSyncIndicator(
 
     LaunchedEffect(offsetFractionFlow) {
         offsetFractionFlow.collect {
-            if (!showIndeterminateIndicator) {
+            if (!latestIsSyncing && !showIndeterminateIndicator) {
                 animateOffsetFraction.snapTo(it.fastCoerceAtMost(3f))
             }
         }

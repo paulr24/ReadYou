@@ -23,6 +23,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.whileSelect
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import me.ash.reader.R
@@ -443,22 +444,26 @@ constructor(
             val remoteGroups = async { groupWithFeedsMap.await().keys.toList() }
             val remoteFeeds = async { groupWithFeedsMap.await().values.flatten() }
 
-            // Handle empty icon for feeds
+            // Handle empty icon for feeds (bounded timeout so slow favicons never hang sync)
             launch {
-                val localFeeds = feedDao.queryAll(accountId)
-                val remoteFeeds = remoteFeeds.await()
-                val newFeeds = remoteFeeds.filter { feed -> feed.id !in localFeeds.map { it.id } }
+                runCatching {
+                    withTimeoutOrNull(8_000L) {
+                        val localFeeds = feedDao.queryAll(accountId)
+                        val remoteFeeds = remoteFeeds.await()
+                        val newFeeds = remoteFeeds.filter { feed -> feed.id !in localFeeds.map { it.id } }
 
-                val feedsWithIconFetched =
-                    newFeeds
-                        .filter { it.icon == null }
-                        .map { feed ->
-                            async { feed.copy(icon = rssHelper.queryRssIconLink(feed.url)) }
-                        }
-                feedsWithIconFetched
-                    .awaitAll()
-                    .filterNot { it.icon.isNullOrEmpty() }
-                    .also { feedDao.update(*it.toTypedArray()) }
+                        val feedsWithIconFetched =
+                            newFeeds
+                                .filter { it.icon == null }
+                                .map { feed ->
+                                    async { feed.copy(icon = rssHelper.queryRssIconLink(feed.url)) }
+                                }
+                        feedsWithIconFetched
+                            .awaitAll()
+                            .filterNot { it.icon.isNullOrEmpty() }
+                            .also { feedDao.update(*it.toTypedArray()) }
+                    }
+                }
             }
 
             groupDao.insertOrUpdate(remoteGroups.await())
@@ -525,6 +530,7 @@ constructor(
 
     private suspend fun syncFeed(accountId: Int, feedId: String): ListenableWorker.Result =
         supervisorScope {
+            try {
             val preTime = System.currentTimeMillis()
             val account = accountService.getAccountById(accountId)
             requireNotNull(account) { "cannot find account" }
@@ -535,6 +541,7 @@ constructor(
                 "account type is invalid"
             }
             val googleReaderAPI = getGoogleReaderAPI()
+            googleReaderAPI.refreshCredentialsIfNeeded()
 
             val feed = feedDao.queryById(feedId)!!
 
@@ -667,6 +674,11 @@ constructor(
             Timber.i("onCompletion: ${System.currentTimeMillis() - preTime}")
 
             ListenableWorker.Result.success()
+            } catch (e: Exception) {
+                Timber.tag("RLog").e(e, "On syncFeed exception: ${e.message}")
+                syncLogger.log(e)
+                ListenableWorker.Result.retry()
+            }
         }
 
     private suspend fun fetchItemIdsAndContinue(
