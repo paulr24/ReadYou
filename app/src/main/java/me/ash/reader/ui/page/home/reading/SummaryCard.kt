@@ -38,7 +38,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
+import me.ash.reader.infrastructure.preference.LocalReadingFonts
 
 @Composable
 fun SummaryCard(
@@ -47,6 +49,8 @@ fun SummaryCard(
     onDismiss: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val readingFontFamily = LocalReadingFonts.current.asFontFamily(context)
     AnimatedVisibility(
         visible = summaryState !is SummaryState.Idle,
         enter = expandVertically() + fadeIn(),
@@ -75,7 +79,7 @@ fun SummaryCard(
                             Spacer(modifier = Modifier.width(16.dp))
                             Text(
                                 text = "Summarizing...",
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = readingFontFamily)
                             )
                         }
                     }
@@ -103,7 +107,10 @@ fun SummaryCard(
                             }
                             Text(
                                 text = annotatedSummary,
-                                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = readingFontFamily,
+                                    lineHeight = 22.sp,
+                                ),
                                 color = textColor,
                                 modifier = Modifier.weight(1f)
                             )

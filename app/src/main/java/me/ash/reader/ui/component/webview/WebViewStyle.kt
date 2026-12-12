@@ -82,9 +82,9 @@ ${applyFontFace(fontPath)}
     --pre-color;
 }
 
-article {
-    padding: 0;
-    margin: 0;
+body > main > article {
+    padding: 0 !important;
+    margin: 0 !important;
     margin-left: var(--text-margin) !important;
     margin-right: var(--text-margin) !important;
     line-height: var(--line-height) !important;
@@ -92,6 +92,15 @@ article {
     font-size: var(--font-size) !important;
     font-weight: var(--text-bold) !important;
     color: var(--text-color) !important;
+}
+
+body > main > article article,
+body > main > article main,
+body > main > article section {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
 }
 
 /* Page  */
@@ -124,6 +133,10 @@ h6 {
 /* Paragraph */
 p {
     max-width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
     word-wrap: break-word !important;
     overflow-wrap: break-word !important;
     line-height: var(--line-height) !important;
