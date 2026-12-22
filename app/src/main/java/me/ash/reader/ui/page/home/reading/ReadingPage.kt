@@ -76,12 +76,19 @@ import kotlin.math.abs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.ash.reader.R
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.KeyEvent
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import me.ash.reader.infrastructure.android.MainActivity
 import me.ash.reader.infrastructure.android.TextToSpeechManager
 import me.ash.reader.infrastructure.preference.LocalPullToSwitchArticle
 import me.ash.reader.infrastructure.preference.LocalReadingAutoHideToolbar
 import me.ash.reader.infrastructure.preference.LocalReadingBoldCharacters
 import me.ash.reader.infrastructure.preference.LocalReadingColorTheme
 import me.ash.reader.infrastructure.preference.LocalReadingHorizontalScroll
+import me.ash.reader.infrastructure.preference.LocalReadingVolumeButtonNavigation
 import me.ash.reader.infrastructure.preference.ReadingColorThemePreference
 import me.ash.reader.infrastructure.preference.LocalReadingPullDownAction
 import me.ash.reader.infrastructure.preference.LocalReadingPullUpAction
@@ -112,6 +119,7 @@ fun ReadingPage(
     val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
     val isHorizontalScrollEnabled = LocalReadingHorizontalScroll.current.value
+    val isVolumeButtonNavigationEnabled = LocalReadingVolumeButtonNavigation.current.value
     val pullDownAction = LocalReadingPullDownAction.current
     val pullUpAction = LocalReadingPullUpAction.current
     val readingUiState = viewModel.readingUiState.collectAsStateValue()
@@ -122,6 +130,55 @@ fun ReadingPage(
 
     var isReaderScrollingDown by remember { mutableStateOf(false) }
     var showFullScreenImageViewer by remember { mutableStateOf(false) }
+
+    val currentReaderState by rememberUpdatedState(readerState)
+    val currentOnLoadArticle by rememberUpdatedState(onLoadArticle)
+    val isArticleOpen = readerState.articleId != null
+
+    DisposableEffect(
+        context,
+        isVolumeButtonNavigationEnabled,
+        isArticleOpen,
+        showFullScreenImageViewer,
+    ) {
+        val activity = context.findMainActivity()
+        if (
+            activity != null &&
+                isVolumeButtonNavigationEnabled &&
+                isArticleOpen &&
+                !showFullScreenImageViewer
+        ) {
+            val handler: (KeyEvent) -> Boolean = { event ->
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_VOLUME_UP -> {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            currentReaderState.previousArticle?.let { (id, index) ->
+                                currentOnLoadArticle(id, index)
+                            }
+                        }
+                        true
+                    }
+                    KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            currentReaderState.nextArticle?.let { (id, index) ->
+                                currentOnLoadArticle(id, index)
+                            }
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+            activity.volumeKeyHandler = handler
+            onDispose {
+                if (activity.volumeKeyHandler === handler) {
+                    activity.volumeKeyHandler = null
+                }
+            }
+        } else {
+            onDispose {}
+        }
+    }
 
     var currentImageData by remember { mutableStateOf(ImageData()) }
 
@@ -738,3 +795,10 @@ fun ReadingPage(
         )
     }
 }
+
+private tailrec fun Context.findMainActivity(): MainActivity? =
+    when (this) {
+        is MainActivity -> this
+        is ContextWrapper -> baseContext.findMainActivity()
+        else -> null
+    }

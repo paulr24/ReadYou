@@ -132,6 +132,7 @@ class SettingsProvider @Inject constructor(
             LocalReadingPullDownAction provides settings.readingPullDownAction,
             LocalReadingPullUpAction provides settings.readingPullUpAction,
             LocalReadingColorTheme provides settings.readingColorTheme,
+            LocalReadingVolumeButtonNavigation provides settings.readingVolumeButtonNavigation,
 
             // AI
             LocalGeminiApiKey provides settings.geminiApiKey,

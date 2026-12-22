@@ -191,6 +191,7 @@ sealed interface PreferencesKey {
         const val readingPullDownAction = "readingPullDownAction"
         const val readingPullUpAction = "readingPullUpAction"
         const val readingColorTheme = "readingColorTheme"
+        const val readingVolumeButtonNavigation = "readingVolumeButtonNavigation"
 
         // AI
         const val geminiApiKey = "geminiApiKey"
@@ -281,6 +282,7 @@ sealed interface PreferencesKey {
                 IntKey(readingPullDownAction),
                 IntKey(readingPullUpAction),
                 IntKey(readingColorTheme),
+                BooleanKey(readingVolumeButtonNavigation),
                 // AI
                 StringKey(geminiApiKey),
                 StringKey(geminiModel),
@@ -378,6 +380,7 @@ data class DataStoreKey<T>(val key: Preferences.Key<T>, val type: Class<T>) {
         const val readingPullDownAction = "readingPullDownAction"
         const val readingPullUpAction = "readingPullUpAction"
         const val readingColorTheme = "readingColorTheme"
+        const val readingVolumeButtonNavigation = "readingVolumeButtonNavigation"
 
         // AI
         const val geminiApiKey = "geminiApiKey"
@@ -542,6 +545,11 @@ data class DataStoreKey<T>(val key: Preferences.Key<T>, val type: Class<T>) {
                     DataStoreKey(intPreferencesKey(readingPullUpAction), Int::class.java),
                 readingColorTheme to
                     DataStoreKey(intPreferencesKey(readingColorTheme), Int::class.java),
+                readingVolumeButtonNavigation to
+                    DataStoreKey(
+                        booleanPreferencesKey(readingVolumeButtonNavigation),
+                        Boolean::class.java,
+                    ),
                 geminiApiKey to
                     DataStoreKey(stringPreferencesKey(geminiApiKey), String::class.java),
                 geminiModel to

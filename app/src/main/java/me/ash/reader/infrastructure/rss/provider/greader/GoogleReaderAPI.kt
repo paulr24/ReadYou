@@ -369,6 +369,23 @@ private constructor(
             )
             .getOrNull()
 
+    suspend fun getAllItemIds(
+        since: Long? = null,
+        limit: String? = MAXIMUM_ALL_ITEMS_LIMIT,
+        continuationId: String? = null,
+    ): GoogleReaderDTO.ItemIds? =
+        retryableGetRequestWithResult<GoogleReaderDTO.ItemIds>(
+                query = "reader/api/0/stream/items/ids",
+                params =
+                    mutableListOf<Pair<String, String>>().apply {
+                        add(Pair("s", Stream.AllItems.tag))
+                        limit?.let { add(Pair("n", limit)) }
+                        since?.let { add(Pair("ot", since.toString())) }
+                        continuationId?.let { add(Pair("c", continuationId)) }
+                    },
+            )
+            .getOrNull()
+
     suspend fun getStarredItemIds(
         since: Long? = null,
         limit: String? = MAXIMUM_ITEMS_LIMIT,
@@ -462,6 +479,7 @@ private constructor(
     companion object {
 
         const val MAXIMUM_ITEMS_LIMIT = "1000"
+        const val MAXIMUM_ALL_ITEMS_LIMIT = "10000"
 
         private const val PREFIX = "tag:google.com,2005:reader/item/"
 

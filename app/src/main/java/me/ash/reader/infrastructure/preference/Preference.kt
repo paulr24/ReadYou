@@ -80,6 +80,7 @@ fun Preferences.toSettings(): Settings {
         readingPullDownAction = ReadingPullDownActionPreference.fromPreferences(this),
         readingPullUpAction = ReadingPullUpActionPreference.fromPreferences(this),
         readingColorTheme = ReadingColorThemePreference.fromPreferences(this),
+        readingVolumeButtonNavigation = ReadingVolumeButtonNavigationPreference.fromPreferences(this),
 
         // AI
         geminiApiKey = GeminiApiKeyPreference.fromPreferences(this),

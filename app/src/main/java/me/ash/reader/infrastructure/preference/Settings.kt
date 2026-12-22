@@ -73,6 +73,7 @@ data class Settings(
     val readingPullDownAction: ReadingPullDownActionPreference = ReadingPullDownActionPreference.default,
     val readingPullUpAction: ReadingPullUpActionPreference = ReadingPullUpActionPreference.default,
     val readingColorTheme: ReadingColorThemePreference = ReadingColorThemePreference.default,
+    val readingVolumeButtonNavigation: ReadingVolumeButtonNavigationPreference = ReadingVolumeButtonNavigationPreference.default,
 
     // AI
     val geminiApiKey: String = GeminiApiKeyPreference.default,

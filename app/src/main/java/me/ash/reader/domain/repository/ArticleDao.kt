@@ -47,6 +47,18 @@ interface ArticleDao {
         isUnread: Boolean,
     ): Int
 
+    @Query(
+        """
+        DELETE FROM article
+        WHERE accountId = :accountId
+        AND id in (:ids)
+        """
+    )
+    suspend fun deleteByIdSet(
+        accountId: Int,
+        ids: Set<String>,
+    ): Int
+
     @Transaction
     @RewriteQueriesToDropUnusedColumns
     @Query(

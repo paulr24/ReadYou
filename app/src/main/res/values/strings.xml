@@ -422,6 +422,8 @@
     <string name="pull_up_action">Pull up</string>
     <string name="load_full_content">Load full content</string>
     <string name="previous_article">Previous article</string>
+    <string name="volume_button_navigation">Volume button navigation</string>
+    <string name="volume_button_navigation_desc">Use volume up and down buttons to switch between previous and next articles</string>
 
     <!-- AI Summary Prompt -->
     <string name="ai_summary_prompt">Summary Prompt</string>

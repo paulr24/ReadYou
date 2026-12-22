@@ -34,6 +34,7 @@ import me.ash.reader.infrastructure.preference.LocalOpenLinkSpecificBrowser
 import me.ash.reader.infrastructure.preference.LocalPullToSwitchArticle
 import me.ash.reader.infrastructure.preference.LocalReadingPullDownAction
 import me.ash.reader.infrastructure.preference.LocalReadingPullUpAction
+import me.ash.reader.infrastructure.preference.LocalReadingVolumeButtonNavigation
 import me.ash.reader.infrastructure.preference.LocalSettings
 import me.ash.reader.infrastructure.preference.LocalSharedContent
 import me.ash.reader.infrastructure.preference.ReadingPullDownActionPreference
@@ -71,6 +72,7 @@ fun InteractionPage(
     val sortUnreadArticles = LocalSortUnreadArticles.current
     val pullDownAction = LocalReadingPullDownAction.current
     val pullUpAction = LocalReadingPullUpAction.current
+    val volumeButtonNavigation = LocalReadingVolumeButtonNavigation.current
     val openLink = LocalOpenLink.current
     val openLinkSpecificBrowser = LocalOpenLinkSpecificBrowser.current
     val sharedContent = LocalSharedContent.current
@@ -213,6 +215,17 @@ fun InteractionPage(
                             pullUpDialogVisible = true
                         },
                     ) {}
+                    SettingItem(
+                        title = stringResource(R.string.volume_button_navigation),
+                        desc = stringResource(R.string.volume_button_navigation_desc),
+                        onClick = {
+                            volumeButtonNavigation.toggle(context, scope)
+                        },
+                    ) {
+                        RYSwitch(activated = volumeButtonNavigation.value) {
+                            volumeButtonNavigation.toggle(context, scope)
+                        }
+                    }
                     Spacer(modifier = Modifier.height(24.dp))
 
                     Subtitle(
